@@ -513,7 +513,7 @@
         </header>
         <div class="flex">
             <!-- Content Área Principal -->
-            <main class="flex-1 p-3 lg:p-6" :class="{ 'compact-mode': compactMode }">
+            <main class="flex-1 min-w-0 p-3 lg:p-6" :class="{ 'compact-mode': compactMode }">
                 <!-- Search Bar (solo móvil) -->
                 <div class="lg:hidden px-3 py-2 bg-white border-b sticky top-[57px] z-10 mb-3">
                     <div class="relative">
@@ -552,7 +552,7 @@
                         <h2 class="text-sm font-semibold text-gray-700" x-text="fixedProducts.length > 0 ? 'Productos' : 'Productos Disponibles'"></h2>
                         <span class="text-xs text-gray-500" x-text="regularProducts.length + ' productos'"></span>
                     </div>
-                    <div x-show="categoryChips.length > 1" class="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-2">
+                    <div x-show="categoryChips.length > 1" class="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-2 lg:flex-wrap lg:overflow-visible">
                         <button type="button" @click="categoryFilter = 'all'"
                             :class="activeCategoryFilter === 'all' ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-white text-gray-700 border-gray-300'"
                             class="px-3 py-1 rounded-full text-xs border whitespace-nowrap">Todos</button>
