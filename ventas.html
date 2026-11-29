@@ -1919,6 +1919,8 @@
         function ventasApp() {
             return {
                 loading: true,
+                lastProductsLoad: 0,
+                refreshingProducts: false,
                 processing: false,
                 cartOpen: false,
                 showCustomerModal: false,
@@ -2224,17 +2226,33 @@
                     });
                     // ✅ Lector de código de barras
                     this.setupBarcodeScanner();
+                    this.startAutoRefresh();
                 },
                 // ✅ ENTER en el buscador: sirve para el lector de código de barras (que "teclea" el código
                 // y pulsa Enter) y también para buscar escribiendo.
-                handleSearchEnter() {
+                // Busca por código; si no lo encuentra recarga los productos una vez y reintenta,
+                // porque otro equipo pudo haber creado el producto o cambiado su código.
+                async scanCode(rawCode) {
+                    if (this.processScan(rawCode)) return true;
+                    await this.loadProducts(true);
+                    return this.processScan(rawCode);
+                },
+                async handleSearchEnter() {
                     const code = (this.productSearch || '').trim();
                     if (!code) return;
                     if (this.processScan(code)) {
                         this.productSearch = '';
                         return;
                     }
-                    const matches = this.filteredProducts;
+                    let matches = this.filteredProducts;
+                    if (matches.length === 0) {
+                        await this.loadProducts(true);
+                        if (this.processScan(code)) {
+                            this.productSearch = '';
+                            return;
+                        }
+                        matches = this.filteredProducts;
+                    }
                     if (matches.length === 1) {
                         this.addProduct(matches[0]);
                         this.productSearch = '';
@@ -2244,6 +2262,20 @@
                     } else {
                         showToast('Hay varios resultados, selecciona el producto', 'info');
                     }
+                },
+                // ✅ Mantiene la lista al día cuando otro equipo cambia precios, stock o códigos:
+                // al volver a la pestaña y cada 2 minutos (nunca durante una venta en proceso).
+                startAutoRefresh() {
+                    const MIN_INTERVAL_MS = 30000;
+                    const refresh = () => {
+                        if (this.processing || this.refreshingProducts || document.hidden) return;
+                        if (Date.now() - this.lastProductsLoad < MIN_INTERVAL_MS) return;
+                        this.refreshingProducts = true;
+                        this.loadProducts(true).finally(() => { this.refreshingProducts = false; });
+                    };
+                    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+                    window.addEventListener('focus', refresh);
+                    setInterval(refresh, 120000);
                 },
                 // ✅ Busca por código de barras exacto y lo agrega al carrito (suma 1 si ya estaba)
                 processScan(rawCode) {
@@ -2279,9 +2311,9 @@
                             if (isScan) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                if (!this.processScan(code)) {
-                                    showToast(`Código no encontrado: ${code}`, 'error');
-                                }
+                                this.scanCode(code).then(found => {
+                                    if (!found) showToast(`Código no encontrado: ${code}`, 'error');
+                                });
                             }
                             return;
                         }
@@ -2360,7 +2392,7 @@
                 // ✅ FUNCIÓN ROBUSTA CON REINTENTOS Y LOGGING DETALLADO
                 // ✅ Inventario normal: stock real (inventory.quantity) y precio único por producto.
                 // Usa get_pos_products (ya no se usan tanques ni litros).
-                async loadProducts() {
+                async loadProducts(silent = false) {
                     this.loading = true;
                     const MAX_RETRIES = 3;
                     const RETRY_DELAY_MS = [100, 200, 400]; // Backoff exponencial
@@ -2393,7 +2425,8 @@
                             }
                             if (!data || data.length === 0) {
                                 this.products = [];
-                                showToast('No hay productos con precio en esta sucursal', 'warning');
+                                this.lastProductsLoad = Date.now();
+                                if (!silent) showToast('No hay productos con precio en esta sucursal', 'warning');
                                 return;
                             }
                             this.products = data.map(item => ({
@@ -2406,9 +2439,12 @@
                                 stock: parseInt(item.stock) || 0,
                                 min_stock: parseInt(item.min_stock) || 0
                             }));
+                            this.lastProductsLoad = Date.now();
                             return;
                         }
                         console.error('🚨 No se pudieron cargar los productos. Último error:', lastError);
+                        // En una actualización automática se conserva la lista actual en vez de vaciarla
+                        if (silent) { console.warn('La actualización automática de productos falló; se mantiene la lista actual'); return; }
                         showToast(lastError && lastError.message ? `Error al cargar productos: ${lastError.message}` : 'Error al cargar productos. Verifica tu conexión.', 'error');
                         this.products = [];
                     } finally {
