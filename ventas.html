@@ -374,6 +374,8 @@
         select {
             text-transform: uppercase !important;
         }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
 
@@ -528,26 +530,54 @@
                             class="w-full pl-10 pr-4 py-3 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:ring-2 focus:ring-cyan-500 focus:border-transparent">
                     </div>
                 </div>
-                <!-- Products Grid -->
+                <!-- Servicios (zona fija, siempre arriba) -->
+                <div x-show="fixedProducts.length > 0" class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-semibold text-gray-700"><i class="fas fa-bolt text-emerald-500 mr-1"></i>Servicios</h2>
+                        <span class="text-xs text-gray-500" x-text="fixedProducts.length + ' servicios'"></span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+                        <template x-for="product in fixedProducts" :key="'s' + product.id">
+                            <button type="button" @click="addProduct(product)"
+                                class="product-card rounded-xl text-white px-2 py-3 lg:px-3 lg:py-4 bg-gradient-to-br from-emerald-500 to-teal-600 flex flex-col items-center justify-center text-center min-h-[84px]">
+                                <p class="font-bold text-sm leading-tight" x-text="product.name"></p>
+                                <p class="text-base lg:text-lg font-extrabold mt-1" x-text="'$' + product.price.toFixed(2)"></p>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+                <!-- Productos -->
                 <div>
                     <div class="flex items-center justify-between mb-2">
-                        <h2 class="text-sm font-semibold text-gray-700">Productos Disponibles</h2>
-                        <span class="text-xs text-gray-500" x-text="filteredProducts.length + ' productos'"></span>
+                        <h2 class="text-sm font-semibold text-gray-700" x-text="fixedProducts.length > 0 ? 'Productos' : 'Productos Disponibles'"></h2>
+                        <span class="text-xs text-gray-500" x-text="regularProducts.length + ' productos'"></span>
+                    </div>
+                    <div x-show="categoryChips.length > 1" class="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-2">
+                        <button type="button" @click="categoryFilter = 'all'"
+                            :class="activeCategoryFilter === 'all' ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-white text-gray-700 border-gray-300'"
+                            class="px-3 py-1 rounded-full text-xs border whitespace-nowrap">Todos</button>
+                        <template x-for="chip in categoryChips" :key="chip.key">
+                            <button type="button" @click="categoryFilter = chip.key"
+                                :class="activeCategoryFilter === chip.key ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-white text-gray-700 border-gray-300'"
+                                class="px-3 py-1 rounded-full text-xs border whitespace-nowrap">
+                                <span x-text="chip.name"></span> <span class="opacity-70" x-text="'(' + chip.count + ')'"></span>
+                            </button>
+                        </template>
                     </div>
                     <div x-show="filteredProducts.length === 0" class="text-center py-8 text-gray-400">
                         <i class="fas fa-box-open text-4xl mb-2"></i>
                         <p class="text-sm">No hay productos disponibles</p>
                     </div>
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-2 lg:gap-4">
-                        <template x-for="product in filteredProducts" :key="product.id">
+                        <template x-for="product in regularProducts" :key="product.id">
                             <button @click="addProduct(product)"
                                 class="product-card rounded-xl text-white p-3 lg:p-6 relative overflow-hidden" :class="{
-'bg-gradient-to-br from-blue-500 to-blue-700': product.stock > 0,
-'bg-gradient-to-br from-gray-400 to-gray-500': product.stock <= 0,
-'low-stock': product.stock > 0 && product.stock <= (product.min_stock || 10),
-'opacity-50': product.stock <= 0
+'bg-gradient-to-br from-blue-500 to-blue-700': availableStock(product) > 0,
+'bg-gradient-to-br from-gray-400 to-gray-500': availableStock(product) <= 0,
+'low-stock': product.track_stock && product.stock > 0 && product.stock <= (product.min_stock || 10),
+'opacity-50': availableStock(product) <= 0
 }">
-                                <div
+                                <div x-show="product.track_stock"
                                     class="absolute top-2 right-2 bg-white/20 backdrop-blur px-1.5 py-0.5 rounded text-[10px] font-bold">
                                     <span x-text="product.stock"></span>
                                 </div>
@@ -563,13 +593,13 @@
                                     @click.stop>
                                     <button @click="quickAdd(product, 1)"
                                         class="quick-add-btn bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-3 py-1.5 rounded touch-btn"
-                                        :disabled="product.stock < 1">+1</button>
+                                        :disabled="availableStock(product) < 1">+1</button>
                                     <button @click="quickAdd(product, 5)"
                                         class="quick-add-btn bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-3 py-1.5 rounded touch-btn"
-                                        :disabled="product.stock < 5">+5</button>
+                                        :disabled="availableStock(product) < 5">+5</button>
                                     <button @click="quickAdd(product, 10)"
                                         class="quick-add-btn bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-3 py-1.5 rounded touch-btn"
-                                        :disabled="product.stock < 10">+10</button>
+                                        :disabled="availableStock(product) < 10">+10</button>
                                 </div>
                             </button>
                         </template>
@@ -1916,6 +1946,15 @@
             }));
             return caracasTime;
         }
+        // Categorías cuyos productos se muestran siempre arriba, en la zona fija "Servicios".
+        // Se compara sin importar mayúsculas ni tildes. Para cambiar o agregar, edita esta lista.
+        const FIXED_CATEGORIES = ['servicio', 'servicios'];
+        // Los servicios no manejan stock: se tratan como si tuvieran disponibilidad ilimitada.
+        const UNLIMITED_STOCK = 999999;
+        function normalizeText(s) {
+            return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        }
+
         function ventasApp() {
             return {
                 loading: true,
@@ -1928,6 +1967,7 @@
                 savingCustomer: false,
                 compactMode: false,
                 productSearch: '',
+                categoryFilter: 'all',
                 cart: [],
                 products: [],
                 customers: [],
@@ -1972,6 +2012,53 @@
                     if (!this.productSearch) return this.products;
                     const search = this.productSearch.toLowerCase();
                     return this.products.filter(p => p.name.toLowerCase().includes(search) || (p.barcode && p.barcode.toLowerCase().includes(search)));
+                },
+                isFixedProduct(p) {
+                    return FIXED_CATEGORIES.includes(normalizeText(p.category_name));
+                },
+                // Disponibilidad para vender: los servicios no dependen del stock
+                availableStock(p) {
+                    return p.track_stock === false ? UNLIMITED_STOCK : p.stock;
+                },
+                // Zona fija: productos de la categoría Servicios (respeta la búsqueda). Orden: sort_order, precio, nombre.
+                get fixedProducts() {
+                    const rank = (p) => (p.sort_order === null || p.sort_order === undefined) ? Infinity : p.sort_order;
+                    return this.filteredProducts
+                        .filter(p => this.isFixedProduct(p))
+                        .sort((a, b) => {
+                            const ra = rank(a), rb = rank(b);
+                            if (ra !== rb) return ra < rb ? -1 : 1;
+                            return (a.price - b.price) || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+                        });
+                },
+                // Chips de categoría para el resto de productos (sin contar los servicios)
+                get categoryChips() {
+                    const map = new Map();
+                    let none = 0;
+                    this.products.filter(p => !this.isFixedProduct(p)).forEach(p => {
+                        if (p.category_id) {
+                            const entry = map.get(p.category_id) || { key: p.category_id, name: p.category_name, count: 0 };
+                            entry.count++;
+                            map.set(p.category_id, entry);
+                        } else {
+                            none++;
+                        }
+                    });
+                    const chips = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+                    if (none > 0) chips.push({ key: 'none', name: 'Sin categoría', count: none });
+                    return chips;
+                },
+                // Si la categoría elegida ya no existe (por una actualización), se vuelve a "Todos"
+                get activeCategoryFilter() {
+                    if (this.categoryFilter === 'all') return 'all';
+                    return this.categoryChips.some(c => c.key === this.categoryFilter) ? this.categoryFilter : 'all';
+                },
+                get regularProducts() {
+                    const f = this.activeCategoryFilter;
+                    return this.filteredProducts
+                        .filter(p => !this.isFixedProduct(p))
+                        .filter(p => f === 'all' || (f === 'none' ? !p.category_id : p.category_id === f))
+                        .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
                 },
                 get subtotal() {
                     return round2(this.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0));
@@ -2437,7 +2524,11 @@
                                 description: item.description || '',
                                 price: round2(parseFloat(item.price) || 0),
                                 stock: parseInt(item.stock) || 0,
-                                min_stock: parseInt(item.min_stock) || 0
+                                min_stock: parseInt(item.min_stock) || 0,
+                                category_id: item.category_id || null,
+                                category_name: item.category_name || '',
+                                track_stock: item.track_stock !== false,
+                                sort_order: (item.sort_order === null || item.sort_order === undefined) ? null : Number(item.sort_order)
                             }));
                             this.lastProductsLoad = Date.now();
                             return;
@@ -2503,13 +2594,13 @@
                     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
                 },
                 async addProduct(product) {
-                    if (product.stock <= 0) {
+                    if (this.availableStock(product) <= 0) {
                         showToast('Producto sin stock', 'error');
                         return;
                     }
                     const existingItem = this.cart.find(item => item.id === product.id);
                     if (existingItem) {
-                        if (existingItem.quantity < product.stock) {
+                        if (existingItem.quantity < this.availableStock(product)) {
                             existingItem.quantity++;
                             showToast('Cantidad actualizada', 'info');
                         } else {
@@ -2531,7 +2622,7 @@
                             price: finalPrice,
                             originalPrice: product.price, // Guardar precio original
                             hasCustomPrice: hasCustomPrice, // Marcar si tiene precio personalizado
-                            stock: product.stock,
+                            stock: this.availableStock(product),
                             quantity: 1
                         });
                         if (hasCustomPrice) {
@@ -2542,13 +2633,13 @@
                     }
                 },
                 async quickAdd(product, quantity) {
-                    if (product.stock < quantity) {
+                    if (this.availableStock(product) < quantity) {
                         showToast(`Stock insuficiente para +${quantity}`, 'error');
                         return;
                     }
                     const existingItem = this.cart.find(item => item.id === product.id);
                     if (existingItem) {
-                        if (existingItem.quantity + quantity <= product.stock) {
+                        if (existingItem.quantity + quantity <= this.availableStock(product)) {
                             existingItem.quantity += quantity;
                             showToast(`+${quantity} ${product.name}`, 'success');
                         } else {
@@ -2570,7 +2661,7 @@
                             price: finalPrice,
                             originalPrice: product.price,
                             hasCustomPrice: hasCustomPrice,
-                            stock: product.stock,
+                            stock: this.availableStock(product),
                             quantity: quantity
                         });
                         if (hasCustomPrice) {
