@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto Servicio - Empleados y Nómina</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.38.4/dist/umd/supabase.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+<script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+[x-cloak]{display:none!important} body{font-family:Inter,sans-serif}
+.gradient-bg{background:linear-gradient(135deg,#0ea5e9 0%,#06b6d4 100%)}
+.toastify{border-radius:12px;font-family:Inter,sans-serif}
+.nav-active{background:rgba(255,255,255,.2)}
+input,select,textarea{max-width:100%}
+</style>
+</head>
+<body class="bg-gray-50" x-data="employeesApp()" x-init="init()">
+<aside class="hidden lg:block fixed left-0 top-0 h-full w-64 gradient-bg text-white z-30">
+ <div class="p-6">
+  <div class="mb-6 flex items-center gap-3"><i class="fas fa-car-side text-4xl"></i><div><h1 class="text-xl font-bold">Auto Servicio</h1><p class="text-xs text-blue-100">Sistema de Gestión</p></div></div>
+  <div class="bg-white/10 rounded-lg px-3 py-2 mb-6"><p class="text-xs text-blue-100">Sucursal</p><p class="font-semibold capitalize" x-text="branch || '...'"></p></div>
+  <nav class="space-y-2 text-sm">
+   <a href="index.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-home w-5"></i>Dashboard</a>
+   <a href="ventas.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-shopping-cart w-5"></i>Ventas</a>
+   <a href="cuentas-cobrar.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-file-invoice-dollar w-5"></i>Cuentas por Cobrar</a>
+   <a href="clientes.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-users w-5"></i>Clientes</a>
+   <a href="inventario.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-boxes w-5"></i>Inventario</a>
+   <a href="empleados.html" class="flex gap-3 px-4 py-3 rounded-lg nav-active"><i class="fas fa-user-tie w-5"></i>Empleados y Nómina</a>
+   <a href="usuarios.html" x-show="role==='admin'" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-user-cog w-5"></i>Usuarios</a>
+   <a href="reportes.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-chart-line w-5"></i>Reportes</a>
+   <a href="resumen-diario.html" class="flex gap-3 px-4 py-3 rounded-lg hover:bg-white/10"><i class="fas fa-file-alt w-5"></i>Resumen Diario</a>
+  </nav>
+ </div>
+ <div class="absolute bottom-0 left-0 right-0 p-4 bg-black/20"><p class="font-semibold text-sm" x-text="userName"></p><p class="text-xs text-blue-100 capitalize" x-text="role"></p></div>
+</aside>
+<div class="lg:ml-64 min-h-screen">
+ <header class="bg-white shadow-sm border-b px-4 lg:px-6 py-4 flex justify-between items-center">
+  <div><h2 class="text-xl lg:text-2xl font-bold text-gray-800">Empleados y Nómina</h2><p class="text-xs lg:text-sm text-gray-500">Personal, consumos, propinas y pagos semanales</p></div>
+  <button @click="logout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-sign-out-alt mr-1"></i>Salir</button>
+ </header>
+ <main class="p-4 lg:p-6">
+  <div x-show="!authorized && !loading" class="bg-red-50 text-red-700 p-4 rounded-xl">No tienes permisos para acceder a este módulo.</div>
+  <div x-show="authorized" x-cloak>
+   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+    <div class="bg-white rounded-xl p-4 shadow-sm"><p class="text-xs text-gray-500">Empleados activos</p><p class="text-2xl font-bold" x-text="employees.filter(e=>e.is_active).length"></p></div>
+    <div class="bg-white rounded-xl p-4 shadow-sm"><p class="text-xs text-gray-500">Propinas sin nómina</p><p class="text-2xl font-bold text-green-600" x-text="tips.length"></p></div>
+    <div class="bg-white rounded-xl p-4 shadow-sm"><p class="text-xs text-gray-500">Consumos sin nómina</p><p class="text-2xl font-bold text-amber-600" x-text="consumptions.length"></p></div>
+    <div class="bg-white rounded-xl p-4 shadow-sm"><p class="text-xs text-gray-500">Nóminas registradas</p><p class="text-2xl font-bold text-blue-600" x-text="payrolls.length"></p></div>
+   </div>
+   <div class="flex gap-2 overflow-x-auto mb-5">
+    <template x-for="t in tabs" :key="t.id"><button @click="tab=t.id" class="whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold" :class="tab===t.id?'bg-cyan-600 text-white':'bg-white text-gray-600 border'" x-text="t.label"></button></template>
+   </div>
+   <!-- EMPLEADOS -->
+   <section x-show="tab==='employees'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-lg">Directorio de empleados</h3><button @click="newEmployee()" class="bg-cyan-600 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-plus mr-1"></i>Nuevo</button></div>
+    <input x-model="search" placeholder="Buscar por nombre o cédula..." class="border rounded-lg px-3 py-2 w-full md:w-80 mb-4">
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-gray-500"><tr><th class="p-3 text-left">Empleado</th><th class="p-3 text-left">Cargo</th><th class="p-3 text-left">Salario semanal</th><th class="p-3 text-left">Estado</th><th class="p-3"></th></tr></thead><tbody>
+     <template x-for="e in filteredEmployees" :key="e.id"><tr class="border-t"><td class="p-3"><b x-text="e.full_name"></b><div class="text-xs text-gray-500" x-text="e.cedula+' · '+e.branch"></div></td><td class="p-3" x-text="e.position||'—'"></td><td class="p-3 font-semibold" x-text="money(e.weekly_salary,e.salary_currency)"></td><td class="p-3"><span class="px-2 py-1 rounded-full text-xs" :class="e.is_active?'bg-green-100 text-green-700':'bg-gray-100 text-gray-500'" x-text="e.is_active?'Activo':'Inactivo'"></span></td><td class="p-3 text-right"><button @click="editEmployee(e)" class="text-cyan-700 mr-3"><i class="fas fa-pen"></i></button><button @click="toggleEmployee(e)" class="text-gray-500"><i class="fas" :class="e.is_active?'fa-user-slash':'fa-user-check'"></i></button></td></tr></template>
+     <tr x-show="filteredEmployees.length===0"><td colspan="5" class="p-6 text-center text-gray-400">No hay empleados registrados</td></tr>
+    </tbody></table></div>
+   </section>
+   <!-- CONSUMOS -->
+   <section x-show="tab==='consumptions'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <h3 class="font-bold text-lg mb-4">Registrar consumo del empleado</h3>
+    <div class="grid md:grid-cols-2 gap-3">
+     <label class="text-sm">Empleado<select x-model="consumption.employee_id" class="mt-1 w-full border rounded-lg p-2"><option value="">Seleccionar...</option><template x-for="e in activeEmployees" :key="e.id"><option :value="e.id" x-text="e.full_name"></option></template></select></label>
+     <label class="text-sm">Producto (catálogo POS)<select x-model="consumption.product_id" @change="selectProduct()" class="mt-1 w-full border rounded-lg p-2"><option value="">Seleccionar...</option><template x-for="p in products" :key="p.id"><option :value="p.id" x-text="p.name+' · Stock '+p.stock"></option></template></select></label>
+     <label class="text-sm">Cantidad<input type="number" min="0.001" step="0.001" x-model.number="consumption.quantity" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Precio unitario<input type="number" min="0" step="0.01" x-model.number="consumption.unit_price" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Moneda<select x-model="consumption.currency" @change="syncConsumptionPrice()" class="mt-1 w-full border rounded-lg p-2"><option>USD</option><option>VES</option></select></label>
+     <label class="text-sm">Tasa Bs. por USD<input type="number" min="0.0001" step="0.01" x-model.number="consumption.exchange_rate" @change="syncConsumptionPrice()" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Fecha<input type="date" x-model="consumption.consumption_date" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Descripción<input x-model="consumption.description" class="mt-1 w-full border rounded-lg p-2"></label>
+    </div>
+    <div class="mt-4 p-3 bg-amber-50 rounded-lg text-sm">Total a descontar: <b x-text="money((consumption.quantity||0)*(consumption.unit_price||0),consumption.currency)"></b><p class="text-xs text-amber-800 mt-1">El registro debe descontar stock dentro de la misma transacción. Si el adaptador SQL de inventario no está configurado, Supabase rechazará el consumo.</p></div>
+    <button @click="saveConsumption()" :disabled="saving" class="mt-4 bg-cyan-600 text-white px-4 py-2 rounded-lg disabled:opacity-50">Registrar consumo y descontar inventario</button>
+    <h4 class="font-semibold mt-7 mb-2">Consumos pendientes de nómina</h4>
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Empleado</th><th class="p-2 text-left">Producto</th><th class="p-2 text-right">Total</th></tr></thead><tbody><template x-for="c in consumptions" :key="c.id"><tr class="border-t"><td class="p-2" x-text="c.consumption_date"></td><td class="p-2" x-text="employeeName(c.employee_id)"></td><td class="p-2" x-text="c.product_name+' × '+c.quantity"></td><td class="p-2 text-right" x-text="money(c.amount,c.currency)"></td></tr></template></tbody></table></div>
+   </section>
+   <!-- PROPINAS -->
+   <section x-show="tab==='tips'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <h3 class="font-bold text-lg mb-4">Registrar propina individual</h3>
+    <div class="grid md:grid-cols-2 gap-3">
+     <label class="text-sm">Empleado<select x-model="tip.employee_id" class="mt-1 w-full border rounded-lg p-2"><option value="">Seleccionar...</option><template x-for="e in activeEmployees" :key="e.id"><option :value="e.id" x-text="e.full_name"></option></template></select></label>
+     <label class="text-sm">Monto<input type="number" min="0.01" step="0.01" x-model.number="tip.amount" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Moneda<select x-model="tip.currency" class="mt-1 w-full border rounded-lg p-2"><option>USD</option><option>VES</option></select></label>
+     <label class="text-sm">Tasa Bs. por USD<input type="number" min="0.0001" step="0.01" x-model.number="tip.exchange_rate" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Fecha<input type="date" x-model="tip.tip_date" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Descripción<input x-model="tip.description" class="mt-1 w-full border rounded-lg p-2"></label>
+    </div>
+    <button @click="saveTip()" :disabled="saving" class="mt-4 bg-green-600 text-white px-4 py-2 rounded-lg disabled:opacity-50">Guardar propina</button>
+    <h4 class="font-semibold mt-7 mb-2">Propinas pendientes de nómina</h4>
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Empleado</th><th class="p-2 text-right">Monto</th></tr></thead><tbody><template x-for="t in tips" :key="t.id"><tr class="border-t"><td class="p-2" x-text="t.tip_date"></td><td class="p-2" x-text="employeeName(t.employee_id)"></td><td class="p-2 text-right" x-text="money(t.amount,t.currency)"></td></tr></template></tbody></table></div>
+   </section>
+   <!-- DESCUENTOS MANUALES -->
+   <section x-show="tab==='deductions'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <h3 class="font-bold text-lg mb-4">Registrar préstamo, vale u otro descuento</h3>
+    <div class="grid md:grid-cols-2 gap-3">
+     <label class="text-sm">Empleado<select x-model="deduction.employee_id" class="mt-1 w-full border rounded-lg p-2"><option value="">Seleccionar...</option><template x-for="e in activeEmployees" :key="e.id"><option :value="e.id" x-text="e.full_name"></option></template></select></label>
+     <label class="text-sm">Tipo<select x-model="deduction.deduction_type" class="mt-1 w-full border rounded-lg p-2"><option value="loan">Préstamo</option><option value="voucher">Vale</option><option value="other">Otro</option></select></label>
+     <label class="text-sm">Descripción<input x-model="deduction.description" placeholder="Ej. Préstamo personal" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Monto<input type="number" min="0.01" step="0.01" x-model.number="deduction.amount" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Moneda<select x-model="deduction.currency" class="mt-1 w-full border rounded-lg p-2"><option>USD</option><option>VES</option></select></label>
+     <label class="text-sm">Tasa Bs. por USD<input type="number" min="0.0001" step="0.01" x-model.number="deduction.exchange_rate" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Fecha<input type="date" x-model="deduction.deduction_date" class="mt-1 w-full border rounded-lg p-2"></label>
+    </div>
+    <button @click="saveDeduction()" :disabled="saving" class="mt-4 bg-cyan-600 text-white px-4 py-2 rounded-lg">Guardar descuento</button>
+    <h4 class="font-semibold mt-7 mb-2">Descuentos pendientes de nómina</h4>
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Empleado</th><th class="p-2 text-left">Descripción</th><th class="p-2 text-right">Monto</th></tr></thead><tbody><template x-for="d in deductions" :key="d.id"><tr class="border-t"><td class="p-2" x-text="d.deduction_date"></td><td class="p-2" x-text="employeeName(d.employee_id)"></td><td class="p-2" x-text="d.description"></td><td class="p-2 text-right" x-text="money(d.amount,d.currency)"></td></tr></template><tr x-show="deductions.length===0"><td colspan="4" class="p-4 text-center text-gray-400">No hay descuentos pendientes</td></tr></tbody></table></div>
+   </section>
+   <!-- NOMINA -->
+   <section x-show="tab==='payroll'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <h3 class="font-bold text-lg mb-4">Generar nómina semanal</h3>
+    <div class="grid md:grid-cols-4 gap-3">
+     <label class="text-sm">Empleado<select x-model="payroll.employee_id" @change="syncPayrollCurrency()" class="mt-1 w-full border rounded-lg p-2"><option value="">Seleccionar...</option><template x-for="e in activeEmployees" :key="e.id"><option :value="e.id" x-text="e.full_name+' · '+e.salary_currency"></option></template></select></label>
+     <label class="text-sm">Inicio de semana<input type="date" x-model="payroll.week_start" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Fin de semana<input type="date" x-model="payroll.week_end" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Moneda<select x-model="payroll.currency" class="mt-1 w-full border rounded-lg p-2"><option>USD</option><option>VES</option></select></label>
+    </div>
+    <button @click="buildPayroll()" :disabled="saving" class="mt-4 bg-cyan-600 text-white px-4 py-2 rounded-lg">Calcular nómina</button>
+    <h4 class="font-semibold mt-7 mb-2">Historial de nóminas</h4>
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-2 text-left">Semana</th><th class="p-2 text-left">Empleado</th><th class="p-2">Salario</th><th class="p-2">Propinas</th><th class="p-2">Descuentos</th><th class="p-2">Neto</th><th class="p-2">Estado</th><th class="p-2"></th></tr></thead><tbody><template x-for="p in payrolls" :key="p.id"><tr class="border-t"><td class="p-2" x-text="p.week_start+' / '+p.week_end"></td><td class="p-2" x-text="employeeName(p.employee_id)"></td><td class="p-2" x-text="money(p.base_salary,p.currency)"></td><td class="p-2" x-text="money(p.total_tips,p.currency)"></td><td class="p-2" x-text="money(p.total_deductions,p.currency)"></td><td class="p-2 font-bold" x-text="money(p.net_salary,p.currency)"></td><td class="p-2" x-text="p.status"></td><td class="p-2 whitespace-nowrap"><button @click="chooseReceipt(p)" class="text-cyan-700 mr-2"><i class="fas fa-print"></i></button><button x-show="p.status==='draft'" @click="changePayroll(p,'closed')" class="text-blue-700 mr-2" title="Cerrar"><i class="fas fa-lock"></i></button><button x-show="p.status==='closed'" @click="changePayroll(p,'paid')" class="text-green-700" title="Marcar pagada"><i class="fas fa-check"></i></button></td></tr></template></tbody></table></div>
+   </section>
+   <!-- REPORTES -->
+   <section x-show="tab==='reports'" class="bg-white rounded-xl shadow-sm p-4 lg:p-5">
+    <h3 class="font-bold text-lg mb-4">Reporte por empleado y período</h3>
+    <div class="grid md:grid-cols-3 gap-3 mb-4">
+     <label class="text-sm">Empleado<select x-model="report.employee_id" class="mt-1 w-full border rounded-lg p-2"><option value="">Todos</option><template x-for="e in employees" :key="e.id"><option :value="e.id" x-text="e.full_name"></option></template></select></label>
+     <label class="text-sm">Desde<input type="date" x-model="report.from" class="mt-1 w-full border rounded-lg p-2"></label>
+     <label class="text-sm">Hasta<input type="date" x-model="report.to" class="mt-1 w-full border rounded-lg p-2"></label>
+    </div>
+    <button @click="loadReports()" class="bg-cyan-600 text-white px-4 py-2 rounded-lg text-sm">Consultar</button>
+    <div class="grid md:grid-cols-2 gap-4 mt-5">
+     <div><h4 class="font-semibold mb-2">Propinas</h4><template x-for="t in reportTips" :key="t.id"><p class="border-b py-2 text-sm"><span x-text="t.tip_date+' · '+employeeName(t.employee_id)"></span><b class="float-right" x-text="money(t.amount,t.currency)"></b></p></template></div>
+     <div><h4 class="font-semibold mb-2">Consumos</h4><template x-for="c in reportConsumptions" :key="c.id"><p class="border-b py-2 text-sm"><span x-text="c.consumption_date+' · '+employeeName(c.employee_id)+' · '+c.product_name"></span><b class="float-right" x-text="money(c.amount,c.currency)"></b></p></template></div>
+    </div>
+   </section>
+  </div>
+ </main>
+</div>
+<script>
+const SUPABASE_URL = 'https://xasdwtlspuexreyqtifp.supabase.co';
+// Copia aquí exactamente la SUPABASE_ANON_KEY que ya utiliza ventas.html.
+const SUPABASE_ANON_KEY = 'PEGA_AQUI_LA_ANON_KEY_DE_VENTAS_HTML';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+function notify(message,type='success'){Toastify({text:message,duration:3500,gravity:'top',position:'right',className:type==='error'?'bg-red-600':type==='warning'?'bg-amber-500':'bg-emerald-600'}).showToast();}
+function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
+function employeesApp(){return {
+ loading:true,saving:false,authorized:false,role:'',branch:'',userName:'',userId:null,
+ tab:'employees',search:'',employees:[],tips:[],consumptions:[],deductions:[],payrolls:[],products:[],
+ tabs:[{id:'employees',label:'Empleados'},{id:'consumptions',label:'Consumos'},{id:'tips',label:'Propinas'},{id:'deductions',label:'Descuentos'},{id:'payroll',label:'Nómina semanal'},{id:'reports',label:'Reportes'}],
+ employee:{id:null,full_name:'',cedula:'',phone:'',address:'',position:'',weekly_salary:0,salary_currency:'USD',hire_date:today()},
+ consumption:{employee_id:'',product_id:'',product_name:'',quantity:1,unit_price:0,currency:'USD',exchange_rate:1,consumption_date:today(),description:''},
+ tip:{employee_id:'',amount:0,currency:'USD',exchange_rate:1,tip_date:today(),description:''},
+ deduction:{employee_id:'',deduction_type:'loan',description:'',amount:0,currency:'USD',exchange_rate:1,deduction_date:today()},
+ payroll:{employee_id:'',week_start:today(),week_end:today(),currency:'USD'},
+ report:{employee_id:'',from:'',to:''},reportTips:[],reportConsumptions:[],
+ get activeEmployees(){return this.employees.filter(e=>e.is_active);},
+ get filteredEmployees(){const q=this.search.toLowerCase();return this.employees.filter(e=>(e.full_name+' '+e.cedula).toLowerCase().includes(q));},
+ money(v,c){return (c==='VES'?'Bs. ':'$')+Number(v||0).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});},
+ employeeName(id){return this.employees.find(e=>e.id===id)?.full_name||'Empleado';},
+ async init(){
+  const {data:{session}}=await supabase.auth.getSession();if(!session){location.href='login.html';return;}
+  this.userId=session.user.id;
+  const {data:p,error}=await supabase.from('profiles').select('full_name,role,branch').eq('id',session.user.id).single();
+  if(error||!p){notify('No se pudo validar el perfil','error');this.loading=false;return;}
+  this.role=p.role;this.branch=p.branch;this.userName=p.full_name||'Usuario';
+  this.authorized=['admin','supervisor'].includes(String(p.role).toLowerCase());
+  if(this.authorized){await this.reload();await this.loadProducts();}
+  this.loading=false;
+ },
+ async reload(){
+  const jobs=await Promise.all([
+   supabase.from('employees').select('*').eq('branch',this.branch).order('full_name'),
+   supabase.from('employee_tips').select('*').is('payroll_id',null).order('tip_date',{ascending:false}),
+   supabase.from('employee_consumptions').select('*').is('payroll_id',null).order('consumption_date',{ascending:false}),
+   supabase.from('employee_deductions').select('*').is('payroll_id',null).order('deduction_date',{ascending:false}),
+   supabase.from('payrolls').select('*').eq('branch',this.branch).order('week_start',{ascending:false})
+  ]);
+  for(const [i,r] of jobs.entries())if(r.error)throw r.error;
+  this.employees=jobs[0].data||[];this.tips=jobs[1].data||[];this.consumptions=jobs[2].data||[];this.deductions=jobs[3].data||[];this.payrolls=jobs[4].data||[];
+ },
+ async loadProducts(){
+  const {data,error}=await supabase.rpc('get_pos_products',{branch_param:this.branch});
+  if(error){notify('No se pudo cargar el catálogo POS: '+error.message,'error');return;}
+  this.products=(data||[]).map(p=>({id:p.product_id,name:p.product_name,price:Number(p.price||0),stock:Number(p.stock||0),track_stock:p.track_stock!==false}));
+ },
+ async newEmployee(){this.employee={id:null,full_name:'',cedula:'',phone:'',address:'',position:'',weekly_salary:0,salary_currency:'USD',hire_date:today()};await this.employeeDialog();},
+ async editEmployee(e){this.employee={...e};await this.employeeDialog();},
+ async employeeDialog(){
+  const e=this.employee;
+  const {value:v}=await Swal.fire({title:e.id?'Editar empleado':'Nuevo empleado',html:`
+   <input id="en" class="swal2-input" placeholder="Nombre completo" value="${this.escape(e.full_name)}">
+   <input id="ec" class="swal2-input" placeholder="Cédula" value="${this.escape(e.cedula)}">
+   <input id="ep" class="swal2-input" placeholder="Teléfono" value="${this.escape(e.phone||'')}">
+   <input id="ecargo" class="swal2-input" placeholder="Cargo" value="${this.escape(e.position||'')}">
+   <input id="es" type="number" min="0" step=".01" class="swal2-input" placeholder="Salario semanal" value="${e.weekly_salary||0}">
+   <select id="em" class="swal2-select"><option value="USD" ${e.salary_currency==='USD'?'selected':''}>USD</option><option value="VES" ${e.salary_currency==='VES'?'selected':''}>VES</option></select>
+   <input id="eh" type="date" class="swal2-input" value="${e.hire_date||today()}">
+   <textarea id="ea" class="swal2-textarea" placeholder="Dirección">${this.escape(e.address||'')}</textarea>`,
+   focusConfirm:false,showCancelButton:true,confirmButtonText:'Guardar',
+   preConfirm:()=>({full_name:document.getElementById('en').value.trim(),cedula:document.getElementById('ec').value.trim(),phone:document.getElementById('ep').value.trim(),position:document.getElementById('ecargo').value.trim(),weekly_salary:Number(document.getElementById('es').value),salary_currency:document.getElementById('em').value,hire_date:document.getElementById('eh').value||null,address:document.getElementById('ea').value.trim()})
+  });
+  if(!v)return;if(!v.full_name||!v.cedula||v.weekly_salary<0){notify('Completa nombre, cédula y salario válido','error');return;}
+  this.saving=true;const payload={...v,branch:this.branch};
+  const q=e.id?supabase.from('employees').update(payload).eq('id',e.id):supabase.from('employees').insert({...payload,created_by:this.userId});
+  const {error}=await q;if(error)notify(error.message,'error');else{notify('Empleado guardado');await this.reload();}this.saving=false;
+ },
+ async toggleEmployee(e){const {error}=await supabase.from('employees').update({is_active:!e.is_active}).eq('id',e.id);if(error)notify(error.message,'error');else{notify('Estado actualizado');await this.reload();}},
+ selectProduct(){const p=this.products.find(x=>x.id===this.consumption.product_id);if(!p)return;this.consumption.product_name=p.name;this.syncConsumptionPrice();},
+ syncConsumptionPrice(){const p=this.products.find(x=>x.id===this.consumption.product_id);if(p)this.consumption.unit_price=Number((this.consumption.currency==='VES'?p.price*this.consumption.exchange_rate:p.price).toFixed(2));},
+ async saveConsumption(){
+  const c=this.consumption;if(!c.employee_id||!c.product_id||!c.quantity||c.quantity<=0||c.unit_price<0){notify('Completa los datos del consumo','error');return;}
+  const p=this.products.find(x=>x.id===c.product_id);if(p?.track_stock&&p.stock<c.quantity){notify('Stock insuficiente según catálogo POS','error');return;}
+  this.saving=true;
+  const {error}=await supabase.rpc('register_employee_consumption',{p_employee_id:c.employee_id,p_product_id:c.product_id,p_product_name:c.product_name,p_quantity:c.quantity,p_unit_price:c.unit_price,p_currency:c.currency,p_exchange_rate:c.exchange_rate,p_date:c.consumption_date,p_description:c.description||null});
+  if(error)notify(error.message,'error');else{notify('Consumo registrado y stock descontado');this.consumption={...this.consumption,employee_id:'',product_id:'',quantity:1,unit_price:0,description:''};await this.reload();await this.loadProducts();}
+  this.saving=false;
+ },
+ async saveTip(){
+  const t=this.tip;if(!t.employee_id||!t.amount||t.amount<=0||t.exchange_rate<=0){notify('Completa los datos de la propina','error');return;}
+  this.saving=true;const {error}=await supabase.from('employee_tips').insert({...t,created_by:this.userId});
+  if(error)notify(error.message,'error');else{notify('Propina registrada');this.tip={...this.tip,employee_id:'',amount:0,description:''};await this.reload();}
+  this.saving=false;
+ },
+ async saveDeduction(){
+  const d=this.deduction;if(!d.employee_id||!d.description.trim()||!d.amount||d.amount<=0||d.exchange_rate<=0){notify('Completa empleado, descripción, monto y tasa válida','error');return;}
+  this.saving=true;const {error}=await supabase.from('employee_deductions').insert({...d,created_by:this.userId});
+  if(error)notify(error.message,'error');else{notify('Descuento registrado');this.deduction={...this.deduction,employee_id:'',description:'',amount:0};await this.reload();}
+  this.saving=false;
+ },
+ syncPayrollCurrency(){const e=this.employees.find(x=>x.id===this.payroll.employee_id);if(e)this.payroll.currency=e.salary_currency;},
+ async buildPayroll(){
+  const p=this.payroll;if(!p.employee_id||!p.week_start||!p.week_end){notify('Selecciona empleado y semana','error');return;}
+  this.syncPayrollCurrency();
+  this.saving=true;const {data,error}=await supabase.rpc('build_employee_payroll',{p_employee_id:p.employee_id,p_week_start:p.week_start,p_week_end:p.week_end,p_currency:p.currency});
+  if(error)notify(error.message,'error');else{notify('Nómina calculada');await this.reload();const row=this.payrolls.find(x=>x.id===data);if(row)this.chooseReceipt(row);}
+  this.saving=false;
+ },
+ async changePayroll(p,status){
+  const confirm=await Swal.fire({title:status==='paid'?'¿Marcar como pagada?':'¿Cerrar nómina?',text:'Una nómina cerrada no debe modificarse.',icon:'warning',showCancelButton:true,confirmButtonText:'Confirmar'});
+  if(!confirm.isConfirmed)return;const {error}=await supabase.rpc('set_employee_payroll_status',{p_payroll_id:p.id,p_status:status,p_reference:null});
+  if(error)notify(error.message,'error');else{notify('Estado actualizado');await this.reload();}
+ },
+ async loadReports(){
+  let q1=supabase.from('employee_tips').select('*').gte('tip_date',this.report.from||'1900-01-01').lte('tip_date',this.report.to||'2999-12-31').order('tip_date');
+  let q2=supabase.from('employee_consumptions').select('*').gte('consumption_date',this.report.from||'1900-01-01').lte('consumption_date',this.report.to||'2999-12-31').order('consumption_date');
+  if(this.report.employee_id){q1=q1.eq('employee_id',this.report.employee_id);q2=q2.eq('employee_id',this.report.employee_id);}
+  const [a,b]=await Promise.all([q1,q2]);if(a.error||b.error){notify((a.error||b.error).message,'error');return;}this.reportTips=a.data||[];this.reportConsumptions=b.data||[];
+ },
+ async chooseReceipt(p){
+  const result=await Swal.fire({title:'Formato del recibo',text:'Selecciona cómo deseas imprimir la nómina.',input:'radio',inputOptions:{grouped:'Agrupado (resumen)',detailed:'Detallado (cada movimiento con fecha y descripción)'},inputValue:'grouped',showCancelButton:true,confirmButtonText:'Continuar',cancelButtonText:'Cancelar'});
+  if(result.value)this.printPayroll(p,result.value);
+ },
+ async printPayroll(p,format='grouped'){
+  const [tipsRes,consRes,dedRes]=await Promise.all([
+   supabase.from('employee_tips').select('*').eq('payroll_id',p.id).order('tip_date'),
+   supabase.from('employee_consumptions').select('*').eq('payroll_id',p.id).order('consumption_date'),
+   supabase.from('employee_deductions').select('*').eq('payroll_id',p.id).order('deduction_date')
+  ]);
+  const err=tipsRes.error||consRes.error||dedRes.error;if(err){notify('No se pudieron cargar los detalles: '+err.message,'error');return;}
+  const emp=this.employees.find(e=>e.id===p.employee_id)||{};
+  const cv=(amount,currency,rate)=>{const n=Number(amount||0);if(currency===p.currency)return n;if(currency==='VES'&&p.currency==='USD')return n/Number(rate||1);if(currency==='USD'&&p.currency==='VES')return n*Number(rate||1);return n;};
+  const fmt=n=>this.money(Number(n||0),p.currency);
+  const tips=tipsRes.data||[],cons=consRes.data||[],deds=dedRes.data||[];
+  const tipTotal=tips.reduce((a,x)=>a+cv(x.amount,x.currency,x.exchange_rate),0);
+  const consumptionTotal=cons.reduce((a,x)=>a+cv(x.amount,x.currency,x.exchange_rate),0);
+  const manualTotal=deds.reduce((a,x)=>a+cv(x.amount,x.currency,x.exchange_rate),0);
+  const totalDeductions=consumptionTotal+manualTotal;
+  const groupedRows=`<tr><td>Consumos de empleados</td><td class="num">${fmt(consumptionTotal)}</td></tr><tr><td>Préstamos, vales y otros</td><td class="num">${fmt(manualTotal)}</td></tr>`;
+  const detailTips=tips.map(x=>`<tr><td>${this.escape(x.tip_date)}</td><td>Propina</td><td>${this.escape(x.description||'Propina')}</td><td class="num">${fmt(cv(x.amount,x.currency,x.exchange_rate))}</td></tr>`).join('')||'<tr><td colspan="4">Sin propinas registradas</td></tr>';
+  const detailDeductions=[...cons.map(x=>({date:x.consumption_date,description:x.description||x.product_name,amount:cv(x.amount,x.currency,x.exchange_rate),kind:'Consumo'})),...deds.map(x=>({date:x.deduction_date,description:x.description,amount:cv(x.amount,x.currency,x.exchange_rate),kind:x.deduction_type==='loan'?'Préstamo':x.deduction_type==='voucher'?'Vale':'Otro'}))].sort((a,b)=>a.date.localeCompare(b.date));
+  const detailDeductionRows=detailDeductions.map(x=>`<tr><td>${this.escape(x.date)}</td><td>${this.escape(x.kind)}</td><td>${this.escape(x.description)}</td><td class="num">${fmt(x.amount)}</td></tr>`).join('')||'<tr><td colspan="4">Sin descuentos registrados</td></tr>';
+  const details=format==='detailed'?`<h3>Detalle de propinas</h3><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Descripción</th><th class="num">Monto</th></tr></thead><tbody>${detailTips}</tbody></table><h3>Detalle de descuentos</h3><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th class="num">Monto</th></tr></thead><tbody>${detailDeductionRows}</tbody></table>`:`<h3>Resumen de descuentos</h3><table><tbody>${groupedRows}</tbody></table>`;
+  const w=window.open('','_blank');if(!w){notify('Permite ventanas emergentes para imprimir','warning');return;}
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo de nómina - ${this.escape(emp.full_name||'Empleado')}</title><style>
+   @page{size:Letter;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#202938;margin:0;font-size:11px}.sheet{width:100%;max-width:760px;margin:auto}.head{text-align:center;border-bottom:2px solid #0e7490;padding-bottom:14px;margin-bottom:16px}.head h1{font-size:22px;margin:0 0 5px;color:#0e7490}.head p{margin:3px;color:#64748b}.employee{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f1f5f9;padding:12px;border-radius:8px;margin-bottom:15px}.employee b{display:block;color:#64748b;font-size:9px;text-transform:uppercase;margin-bottom:3px}.section-title{font-size:13px;margin:15px 0 7px;color:#0e7490}table{width:100%;border-collapse:collapse;margin:6px 0 12px}th{text-align:left;background:#f1f5f9;color:#334155;font-size:10px}th,td{padding:8px;border-bottom:1px solid #e2e8f0}.num{text-align:right;white-space:nowrap}.totals{margin:14px 0 0 auto;width:55%;}.totals div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #e2e8f0}.net{margin-top:10px;padding:13px;background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:bold;color:#0e7490}.net strong{font-size:22px}.sign{display:grid;grid-template-columns:1fr 1fr;gap:45px;margin-top:45px}.sign div{border-top:1px solid #64748b;text-align:center;padding-top:7px}.foot{margin-top:18px;text-align:center;color:#94a3b8;font-size:9px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.sheet{max-width:none}}
+  </style></head><body><main class="sheet"><header class="head"><h1>AUTO SERVICIO</h1><p>RECIBO DE PAGO · ${format==='grouped'?'FORMATO AGRUPADO':'FORMATO DETALLADO'}</p><p>Nómina semanal · ${this.escape(p.week_start)} al ${this.escape(p.week_end)}</p></header><section class="employee"><div><b>Empleado</b>${this.escape(emp.full_name||'—')}</div><div><b>Cédula</b>${this.escape(emp.cedula||'—')}</div><div><b>Cargo</b>${this.escape(emp.position||'—')}</div><div><b>Sucursal</b>${this.escape(emp.branch||p.branch||'—')}</div></section><h2 class="section-title">Ingresos</h2><table><tbody><tr><td>Salario semanal</td><td class="num">${fmt(p.base_salary)}</td></tr><tr><td>Propinas acumuladas de la semana</td><td class="num">${fmt(tipTotal)}</td></tr></tbody></table>${details}<section class="totals"><div><span>Total ingresos</span><b>${fmt(Number(p.base_salary)+tipTotal)}</b></div><div><span>Total descuentos</span><b>${fmt(totalDeductions)}</b></div></section><section class="net"><span>NETO A PAGAR</span><strong>${fmt(Number(p.base_salary)+tipTotal-totalDeductions)}</strong></section><div class="sign"><div>Firma del empleado</div><div>Firma del responsable</div></div><p class="foot">Documento generado por el Sistema de Gestión · Estado: ${this.escape(p.status)}</p></main><script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+ },
+ escape(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));},
+ async logout(){await supabase.auth.signOut();location.href='login.html';}
+};}
+</script>
+</body>
+</html>
